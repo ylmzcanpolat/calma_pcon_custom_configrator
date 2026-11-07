@@ -1511,6 +1511,9 @@ const useConfiguratorStore = create((set, get) => ({
           includedWith: productTitle || articleNumber,
           currency,
           bundleId,
+          manufacturerId,
+          quantity: safeQuantity,
+          rawSnapshot,
         })
       : null;
 

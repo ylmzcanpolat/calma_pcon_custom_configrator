@@ -83,6 +83,7 @@
     <script type="application/json" id="pcon-stool-product">
       {
         "title": {{ stool_product.title | json }},
+        "articleNumber": {{ stool_product.metafields['$app'].pcon_article_number.value | default: '' | json }},
         "options": {{ stool_product.options | json }},
         "variants": [
           {%- for variant in stool_product.variants -%}

@@ -61,8 +61,25 @@ function findVariant(variants, materialIdx, colorIdx, material, color, compare) 
 }
 
 /**
+ * @typedef {{ id: string, label: string, value: string, selectedLabel: string }} StoolSource
+ *   Calma'nın stool'a ait pCon property'si (ham kod + görünen etiket).
+ */
+
+function toSource(prop) {
+  return {
+    id: String(prop.id ?? ""),
+    label: String(prop.label ?? ""),
+    value: String(prop.currentValue),
+    selectedLabel: selectedLabel(prop),
+  };
+}
+
+/**
  * @param {{ stool: object|null, properties: object[] }} args
- * @returns {null | { error: string } | { variantId: number, material: string, color: string }}
+ * @returns {null | { error: string } | {
+ *   variantId: number, material: string, color: string,
+ *   articleNumber: string, sources: StoolSource[]
+ * }}
  *   null → stool eklenmeyecek (ürün ayarlı değil veya stool seçilmemiş)
  */
 export function resolveStoolLine({ stool, properties }) {
@@ -73,8 +90,10 @@ export function resolveStoolLine({ stool, properties }) {
     return null;
   }
 
-  const material = selectedLabel(findProperty(properties, MATERIAL_SOURCE));
-  const color = selectedLabel(findProperty(properties, COLOR_SOURCE));
+  const materialProp = findProperty(properties, MATERIAL_SOURCE);
+  const colorProp = findProperty(properties, COLOR_SOURCE);
+  const material = selectedLabel(materialProp);
+  const color = selectedLabel(colorProp);
   if (!material || !color) {
     return {
       error: "Please select the upholstery group and upholstery serie for the included stool.",
@@ -102,6 +121,27 @@ export function resolveStoolLine({ stool, properties }) {
     variantId: Number(variant.id),
     material: variant.options[materialIdx],
     color: variant.options[colorIdx],
+    articleNumber: String(stool.articleNumber ?? "").trim(),
+    sources: [toSource(materialProp), toSource(colorProp)],
+  };
+}
+
+/**
+ * Stool'un `_pcon_full.properties` kaydı: Calma'nın WCF snapshot'ındaki kayıt
+ * birebir kullanılır; snapshot'ta yoksa store property'sinden aynı şekil kurulur.
+ */
+function pconPropertyFor(source, rawSnapshot) {
+  const raw = Array.isArray(rawSnapshot)
+    ? rawSnapshot.find((r) => r?.key === source.id)
+    : null;
+  if (raw) return { ...raw };
+  return {
+    key: source.id,
+    name: source.label,
+    visible: true,
+    editable: true,
+    hasChoiceList: true,
+    value: source.value,
   };
 }
 
@@ -112,13 +152,46 @@ export function createBundleId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function buildStoolProperties({ stoolLine, includedWith, currency, bundleId }) {
+/**
+ * Stool satırının sepet property'leri — Calma'nın formatıyla aynı: görünen
+ * etiketler Calma'nın property adları/etiketleri, `_pcon_full` ise Calma'nın
+ * ham pCon kayıtları (Axapta `pcon.properties` bunları okur).
+ */
+export function buildStoolProperties({
+  stoolLine,
+  includedWith,
+  currency,
+  bundleId,
+  manufacturerId,
+  quantity,
+  rawSnapshot,
+}) {
+  const { articleNumber, sources } = stoolLine;
+  const visible = {};
+  for (const source of sources) {
+    visible[source.label] = source.selectedLabel;
+  }
+  const descStr = [articleNumber, manufacturerId || null, ...sources.map((s) => s.selectedLabel)]
+    .filter(Boolean)
+    .join(" / ");
+
   return {
-    [MATERIAL_OPTION]: stoolLine.material,
-    [COLOR_OPTION]: stoolLine.color,
+    ...visible,
     "Included with": includedWith,
+    _description: descStr,
     _Configuration_Price: "0",
     _currency: currency || "EUR",
+    ...(articleNumber ? { _vendormat: articleNumber, _ext_product_id: articleNumber } : {}),
+    _Configuration: descStr,
+    _pcon_full: JSON.stringify({
+      articleNumber: articleNumber || "",
+      manufacturerId: manufacturerId || "",
+      price: 0,
+      currency: currency || "EUR",
+      quantity,
+      variantId: String(stoolLine.variantId),
+      properties: sources.map((source) => pconPropertyFor(source, rawSnapshot)),
+    }),
     [BUNDLE_ID_KEY]: bundleId,
     [BUNDLE_ROLE_KEY]: "child",
   };
