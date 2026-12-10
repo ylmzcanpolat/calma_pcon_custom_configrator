@@ -24,6 +24,7 @@ import {
   BUNDLE_ROLE_KEY,
   buildStoolProperties,
   createBundleId,
+  LEGACY_PROPERTY_KEYS,
   resolveStoolLine,
 } from "../utils/stool-bundle.js";
 import {
@@ -994,7 +995,13 @@ const useConfiguratorStore = create((set, get) => ({
 
     let applied = 0;
     for (const p of entries) {
-      const raw = _wcfPropMap.get(p.key);
+      // pCon'un yeniden adlandırdığı property'ler: eski satırın key'i güncel
+      // article'da yoksa yeni karşılığına uygulanır (bkz. LEGACY_PROPERTY_KEYS).
+      const key =
+        !_wcfPropMap.has(p.key) && LEGACY_PROPERTY_KEYS[p.key]
+          ? LEGACY_PROPERTY_KEYS[p.key]
+          : p.key;
+      const raw = _wcfPropMap.get(key);
       if (!raw || raw.editable === false || !raw.choiceList) continue;
 
       const current = typeof raw.getValue === "function" ? raw.getValue()?.value : null;
@@ -1004,7 +1011,7 @@ const useConfiguratorStore = create((set, get) => ({
         const choices =
           typeof raw.getChoices === "function" ? await raw.getChoices() : null;
         if (Array.isArray(choices) && choices.length && !choices.some((c) => c.value === p.value)) {
-          console.warn(`[quote-edit] value no longer available, skipped: ${p.key} = ${p.value}`);
+          console.warn(`[quote-edit] value no longer available, skipped: ${key} = ${p.value}`);
           continue;
         }
       } catch {
@@ -1012,10 +1019,10 @@ const useConfiguratorStore = create((set, get) => ({
       }
 
       try {
-        await get().updateProperty(p.key, p.value);
+        await get().updateProperty(key, p.value);
         applied++;
       } catch (err) {
-        console.warn(`[quote-edit] could not apply ${p.key} = ${p.value}:`, err?.message || err);
+        console.warn(`[quote-edit] could not apply ${key} = ${p.value}:`, err?.message || err);
       }
     }
     return applied;

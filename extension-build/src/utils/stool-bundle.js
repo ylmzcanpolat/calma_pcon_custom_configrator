@@ -14,16 +14,38 @@
 export const BUNDLE_ID_KEY = "_bundle_id";
 export const BUNDLE_ROLE_KEY = "_bundle_role";
 
-const STOOL_OPTION = { label: "STOOL OPTION" };
+const STOOL_OPTION = { labels: ["STOOL OPTION"] };
 const STOOL_YES = "YES";
+
+// pCon, tabure döşeme property'lerini yeniden adlandırdı:
+//   NRUS_PG_SOFA  ("UPHOLSTERY GROUP")      → NRUS_DOSEME_SERI_FONT ("UPHOLSTERY GROUP")
+//   NRUS_MAT_SOFA ("FONT UPHOLSTERY SERIE") → NRUS_DOSEME_RENK_FONT ("UPHOLSTERY COLOR")
+// Güncel id'ler önce denenir; eski id/etiketler, eski veriyi sunan bir
+// gatekeeper/katalog sürümüne karşı yedek olarak tutulur.
+const MATERIAL_ID = "[Character]NRUS_DOSEME_SERI_FONT";
+const COLOR_ID = "[Character]NRUS_DOSEME_RENK_FONT";
+const LEGACY_MATERIAL_ID = "[Character]NRUS_PG_SOFA";
+const LEGACY_COLOR_ID = "[Character]NRUS_MAT_SOFA";
+
 const MATERIAL_SOURCE = {
-  id: "[Character]NRUS_PG_SOFA",
-  label: "UPHOLSTERY GROUP",
+  ids: [MATERIAL_ID, LEGACY_MATERIAL_ID],
+  labels: ["UPHOLSTERY GROUP"],
 };
 const COLOR_SOURCE = {
-  id: "[Character]NRUS_MAT_SOFA",
-  label: "FONT UPHOLSTERY SERIE",
+  ids: [COLOR_ID, LEGACY_COLOR_ID],
+  labels: ["UPHOLSTERY COLOR", "FONT UPHOLSTERY SERIE"],
 };
+
+/**
+ * Eski pCon property key'i → güncel key. Yeniden adlandırmadan önce kaydedilen
+ * teklif satırlarının `_pcon_full.properties` snapshot'ları eski key'leri taşır;
+ * satır geri yüklenirken değerler bu eşlemeyle güncel property'ye uygulanır.
+ */
+export const LEGACY_PROPERTY_KEYS = {
+  [LEGACY_MATERIAL_ID]: MATERIAL_ID,
+  [LEGACY_COLOR_ID]: COLOR_ID,
+};
+
 const MATERIAL_OPTION = "Upholstery Material";
 const COLOR_OPTION = "Upholstery Color";
 
@@ -38,12 +60,14 @@ function codeOf(value) {
   return norm(value).split(" - ")[0];
 }
 
-function findProperty(properties, { id, label }) {
-  return (
-    (id && properties.find((p) => p.id === id)) ||
-    properties.find((p) => norm(p.label) === norm(label)) ||
-    null
-  );
+/** Önce id'ler (sırayla), bulunamazsa etiketlerden biriyle eşleşen ilk property. */
+function findProperty(properties, { ids = [], labels = [] }) {
+  for (const id of ids) {
+    const byId = properties.find((p) => p.id === id);
+    if (byId) return byId;
+  }
+  const wanted = labels.map(norm);
+  return properties.find((p) => wanted.includes(norm(p.label))) || null;
 }
 
 function selectedLabel(prop) {
@@ -96,7 +120,7 @@ export function resolveStoolLine({ stool, properties }) {
   const color = selectedLabel(colorProp);
   if (!material || !color) {
     return {
-      error: "Please select the upholstery group and upholstery serie for the included stool.",
+      error: "Please select the upholstery group and upholstery color for the included stool.",
     };
   }
 
